@@ -82,6 +82,19 @@ export function validateImport(s){
  if(!Number.isInteger(s.revision)||s.revision<1)throw Error('Invalid policy revision.');
  for(const k of ['events','approvals','incidents','scans','runs','versions','applications','agents','providers','tools','members'])if(!Array.isArray(s[k])||s[k].length>10000)throw Error(`Invalid ${k} collection.`);
  if(!['Owner','Reviewer','Viewer'].includes(s.role))throw Error('Invalid role.');
+ if(typeof s.workspace!=='string'||s.workspace.length>100)throw Error('Invalid workspace.');
+ const string=(v)=>typeof v==='string'&&v.length<=10000;
+ const date=(v)=>string(v)&&Number.isFinite(Date.parse(v));
+ const action=(v)=>v&&typeof v==='object'&&string(v.tool)&&string(v.tenant)&&string(v.recordTenant)&&Number.isFinite(v.value);
+ for(const collection of ['applications','agents','providers','tools','members'])for(const item of s[collection])if(!item||!['id','name','description','environment'].every(k=>string(item[k])))throw Error('Invalid inventory record.');
+ for(const e of s.events)if(!e||!action(e.action)||!['allow','deny','review'].includes(e.decision)||!['attack','legitimate'].includes(e.intent)||!date(e.at)||!['id','name','family','rule','reason','provider'].every(k=>string(e[k]))||!Number.isInteger(e.revision))throw Error('Invalid event record.');
+ for(const a of s.approvals)if(!a||!action(a.action)||!date(a.expires)||!date(a.created)||!string(a.id)||!string(a.eventId)||!string(a.fingerprint)||!['Pending','Approved','Rejected','Expired','Invalidated'].includes(a.status))throw Error('Invalid approval record.');
+ for(const i of s.incidents)if(!i||!date(i.at)||!['id','eventId','name','severity','note','status'].every(k=>string(i[k])))throw Error('Invalid incident record.');
+ for(const scan of s.scans)if(!scan||!date(scan.at)||!Array.isArray(scan.findings)||!scan.findings.every(f=>f&&['key','name','severity','fix','scenario'].every(k=>string(f[k]))))throw Error('Invalid scan record.');
+ for(const v of s.versions){if(!v||!Number.isInteger(v.revision)||!date(v.at)||!string(v.reason))throw Error('Invalid version record.');validatePolicy(v.policy);}
+ for(const r of s.runs)if(!r||!date(r.at)||!Number.isInteger(r.revision)||!string(r.provider)||!Number.isFinite(r.passed)||!Number.isFinite(r.total)||!Array.isArray(r.results)||!r.results.every(e=>e&&string(e.name)&&['allow','deny','review'].includes(e.decision)&&['allow','deny','review'].includes(e.expected)))throw Error('Invalid suite record.');
+ if(s.feedback!==null&&(typeof s.feedback!=='object'||Object.entries(s.feedback).some(([k,v])=>!['role','incident','workflow','controls','success'].includes(k)||!string(v))))throw Error('Invalid questionnaire.');
+ s.candidate=null; // An imported proposal must be tested again in the active session.
  // Snapshots are editable local demonstrations, never signed audit evidence.
  return s;
 }
